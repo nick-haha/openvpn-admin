@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-bs-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OpenVPN Dashboard</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <style>
+        :root { --nav-height: 70px; --card-radius: 16px; }
+        body { background-color: #f4f6f9; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+        
+        /* 顶部导航 */
+        .navbar { height: var(--nav-height); background: white; box-shadow: 0 2px 15px rgba(0,0,0,0.03); z-index: 1000; }
+        .brand-text { font-weight: 800; font-size: 1.25rem; letter-spacing: -0.5px; background: linear-gradient(135deg, #0d6efd, #0dcaf0); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        
+        /* 仪表盘卡片 */
+        .stat-card { background: white; border: none; border-radius: var(--card-radius); padding: 24px; height: 100%; box-shadow: 0 4px 20px rgba(0,0,0,0.02); transition: transform 0.2s; }
+        .stat-card:hover { transform: translateY(-3px); box-shadow: 0 8px 25px rgba(0,0,0,0.05); }
+        .stat-icon { width: 48px; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; margin-bottom: 16px; }
+        .stat-value { font-size: 1.8rem; font-weight: 700; color: #212529; line-height: 1.2; }
+        .stat-label { font-size: 0.85rem; color: #6c757d; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+        
+        /* 进度条样式 */
+        .custom-progress { height: 8px; border-radius: 4px; background-color: #e9ecef; overflow: hidden; margin-top: 10px; }
+        
+        /* 在线状态呼吸灯 */
+        .status-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+        .status-dot.online { background-color: #198754; box-shadow: 0 0 0 3px rgba(25, 135, 84, 0.2); animation: pulse 2s infinite; }
+        .status-dot.offline { background-color: #ced4da; }
+        @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(25, 135, 84, 0.4); } 70% { box-shadow: 0 0 0 8px rgba(25, 135, 84, 0); } 100% { box-shadow: 0 0 0 0 rgba(25, 135, 84, 0); } }
+
+        /* 用户列表卡片 */
+        .user-row-card { background: white; border: 1px solid rgba(0,0,0,0.03); border-radius: 12px; margin-bottom: 10px; padding: 15px 20px; transition: all 0.2s; display: flex; align-items: center; }
+        .user-row-card:hover { border-color: #0d6efd; box-shadow: 0 4px 12px rgba(13, 110, 253, 0.08); }
+        .avatar-circle { width: 42px; height: 42px; border-radius: 50%; background: #f1f3f5; color: #495057; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 1.1rem; margin-right: 15px; }
+        .avatar-circle.active { background: #e8f5e9; color: #198754; }
+        
+        /* 流量标签 */
+        .traffic-badge { font-family: 'Consolas', monospace; font-size: 0.75rem; background: #f8f9fa; padding: 4px 8px; border-radius: 6px; color: #6c757d; }
+    </style>
+</head>
+<body>
+
+<nav class="navbar fixed-top">
+    <div class="container-xl d-flex justify-content-between align-items-center">
+        <div class="d-flex align-items-center gap-3">
+            <div class="brand-text"><i class="fas fa-cube me-2"></i>VPN Console</div>
+            <div class="vr mx-2 text-secondary opacity-25"></div>
+            <div class="d-flex align-items-center gap-2 small">
+                <span class="status-dot online" id="sys-dot"></span>
+                <span class="fw-bold text-dark" id="sys-text">系统正常</span>
+            </div>
+        </div>
+        
+        <div class="d-flex gap-3 align-items-center">
+            <button class="btn btn-primary btn-sm rounded-pill px-3 shadow-sm" onclick="openCreateModal()">
+                <i class="fas fa-plus me-1"></i> 新建用户
+            </button>
+            <div class="dropdown">
+                <a href="#" class="d-flex align-items-center text-decoration-none dropdown-toggle text-dark" data-bs-toggle="dropdown">
+                    <img src="https://ui-avatars.com/api/?name=Admin&background=0D8ABC&color=fff" class="rounded-circle" width="32" height="32">
+                </a>
+                <ul class="dropdown-menu dropdown-menu-end border-0 shadow mt-2">
+                    <li><h6 class="dropdown-header">管理中心</h6></li>
+                    <li><a class="dropdown-item py-2" onclick="openSettings()"><i class="fas fa-sliders-h me-2 text-primary"></i> 系统配置</a></li>
+                    <li><a class="dropdown-item py-2" onclick="openLogs()"><i class="fas fa-terminal me-2 text-warning"></i> 运行日志</a></li>
+                    <li><hr class="dropdown-divider"></li>
+                    <li><a class="dropdown-item py-2 text-danger" onclick="logout()"><i class="fas fa-sign-out-alt me-2"></i> 退出登录</a></li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</nav>
+
+<div class="container-xl" style="margin-top: 100px;">
+    
+    <div class="row g-4 mb-5">
+        <div class="col-lg-3 col-md-6">
+            <div class="stat-card">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <div class="stat-label mb-2">系统负载</div>
+                        <div class="stat-value" id="cpu-val">0%</div>
+                    </div>
+                    <div class="stat-icon bg-primary bg-opacity-10 text-primary"><i class="fas fa-server"></i></div>
+                </div>
+                <div class="mt-3">
+                    <div class="d-flex justify-content-between small text-muted mb-1"><span>CPU</span><span id="cpu-detail">0%</span></div>
+                    <div class="custom-progress"><div class="bg-primary" style="width: 0%" id="prog-cpu"></div></div>
+                    <div class="d-flex justify-content-between small text-muted mb-1 mt-2"><span>内存</span><span id="mem-detail">0%</span></div>
+                    <div class="custom-progress"><div class="bg-info" style="width: 0%" id="prog-mem"></div></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6 col-md-12">
+            <div class="stat-card py-3">
+                <div class="d-flex justify-content-between align-items-center mb-2 px-2">
+                    <div class="stat-label">实时网络吞吐 (Network I/O)</div>
+                    <div class="small font-monospace">
+                        <span class="text-success me-3"><i class="fas fa-arrow-down"></i> <span id="rx-speed">0 KB/s</span></span>
+                        <span class="text-primary"><i class="fas fa-arrow-up"></i> <span id="tx-speed">0 KB/s</span></span>
+                    </div>
+                </div>
+                <div style="height: 110px; width: 100%;">
+                    <canvas id="trafficChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-3 col-md-6">
+            <div class="stat-card" style="background: linear-gradient(135deg, #20c997, #198754); color: white;">
+                <div class="d-flex justify-content-between text-white">
+                    <div>
+                        <div class="stat-label text-white-50">实时在线</div>
+                        <div class="stat-value text-white" id="online-count">0</div>
+                    </div>
+                    <div class="stat-icon bg-white bg-opacity-25"><i class="fas fa-users"></i></div>
+                </div>
+                <div class="mt-4 pt-2 border-top border-white border-opacity-25 small text-white-50">
+                    总用户数: <span class="text-white fw-bold" id="total-count">0</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="fw-bold m-0 text-dark"><i class="fas fa-user-shield me-2 text-primary"></i>客户端管理</h5>
+                <div class="input-group input-group-sm" style="width: 250px;">
+                    <span class="input-group-text bg-white border-end-0"><i class="fas fa-search text-muted"></i></span>
+                    <input type="text" class="form-control border-start-0" placeholder="搜索用户..." id="search-input" onkeyup="renderUsers()">
+                </div>
+            </div>
+            
+            <div id="user-list-box">
+                <div class="text-center py-5 text-muted"><i class="fas fa-spinner fa-spin me-2"></i>正在连接服务器...</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="createModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content border-0 shadow"><div class="modal-header border-0 pb-0"><h5 class="modal-title fw-bold">新建账户</h5><button class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body pt-4"><div class="form-floating mb-3"><input type="text" class="form-control" id="new-user" placeholder="Name"><label>用户名 (纯字母/数字)</label></div><div class="form-floating"><input type="text" class="form-control" id="new-note" placeholder="Note"><label>备注信息 (可选)</label></div></div><div class="modal-footer border-0 pt-0"><button class="btn btn-light" data-bs-dismiss="modal">取消</button><button class="btn btn-primary px-4" onclick="doCreate()">创建</button></div></div></div></div>
+
+<div class="modal fade" id="shareModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content border-0 shadow"><div class="modal-header border-0"><h5 class="modal-title fw-bold">配置分发</h5><button class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body text-center"><div class="mb-4"><div class="avatar-circle active mx-auto mb-2" style="width:60px;height:60px;font-size:1.5rem;" id="share-avatar">U</div><h5 id="share-name">User</h5></div><div class="d-grid gap-2 mb-3"><button class="btn btn-outline-primary" onclick="genLink('temporal')"><i class="fas fa-clock me-2"></i> 生成 24小时 链接 (推荐)</button><button class="btn btn-outline-danger" onclick="genLink('onetime')"><i class="fas fa-fire me-2"></i> 生成 阅后即焚 链接</button></div><div class="input-group"><input type="text" class="form-control text-center small text-muted" id="share-result" readonly placeholder="点击上方按钮生成"><button class="btn btn-light border" onclick="copyLink()"><i class="far fa-copy"></i></button></div></div></div></div></div>
+
+<div class="modal fade" id="confModal" tabindex="-1"><div class="modal-dialog modal-lg"><div class="modal-content border-0 shadow"><div class="modal-header"><h5 class="modal-title fw-bold">系统设置</h5><button class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><div class="row g-3"><div class="col-md-6"><label class="form-label small fw-bold">公网 IP / 域名</label><input type="text" class="form-control" id="set-ip"><div class="form-text">客户端连接地址 (Remote Host)</div></div><div class="col-md-6"><label class="form-label small fw-bold">DNS 服务器</label><input type="text" class="form-control" id="set-dns" placeholder="8.8.8.8, 1.1.1.1"></div></div></div><div class="modal-footer"><button class="btn btn-primary" onclick="saveConf()">保存更改</button></div></div></div></div>
+
+<div class="modal fade" id="logModal" tabindex="-1"><div class="modal-dialog modal-lg"><div class="modal-content border-0 shadow"><div class="modal-header bg-dark text-white"><h6 class="modal-title font-monospace"><i class="fas fa-terminal me-2"></i>server.log</h6><button class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div><div class="modal-body bg-dark p-0"><pre class="text-success small p-3 m-0 font-monospace" id="log-pre" style="height:400px;overflow:auto;"></pre></div></div></div></div>
+
+<script>
+    // === 初始化配置 ===
+    const API = "/api";
+    const TOKEN_KEY = "vpn_token";
+    axios.defaults.headers.common['Authorization'] = 'Bearer ' + localStorage.getItem(TOKEN_KEY);
+    
+    // 图表实例
+    let chart;
+    let allUsers = [];
+    let currentShare = '';
+
+    // === 核心：数据渲染 ===
+    async function refresh() {
+        try {
+            const [statsRes, usersRes] = await Promise.all([
+                axios.get(`${API}/dashboard/stats`),
+                axios.get(`${API}/users`)
+            ]);
+            
+            updateStats(statsRes.data);
+            allUsers = usersRes.data;
+            renderUsers();
+        } catch(e) {
+            if(e.response?.status === 401) location.href = '/login';
+        }
+    }
+
+    function updateStats(d) {
+        // CPU/Mem
+        document.getElementById('cpu-val').innerText = Math.round(d.cpu) + '%';
+        document.getElementById('cpu-detail').innerText = Math.round(d.cpu) + '%';
+        document.getElementById('mem-detail').innerText = Math.round(d.mem) + '%';
+        document.getElementById('prog-cpu').style.width = d.cpu + '%';
+        document.getElementById('prog-mem').style.width = d.mem + '%';
+        
+        // Count
+        document.getElementById('online-count').innerText = d.active_users;
+        document.getElementById('total-count').innerText = d.total_users;
+        
+        // Status
+        const sysDot = document.getElementById('sys-dot');
+        const sysText = document.getElementById('sys-text');
+        if(d.is_running) {
+            sysDot.className = "status-dot online";
+            sysText.innerText = "运行正常";
+            sysText.classList.remove('text-danger');
+        } else {
+            sysDot.className = "status-dot offline";
+            sysText.innerText = "服务已停止";
+            sysText.classList.add('text-danger');
+        }
+
+        // Chart Update
+        const rx = d.net_rx;
+        const tx = d.net_tx;
+        document.getElementById('rx-speed').innerText = formatBytes(rx) + '/s';
+        document.getElementById('tx-speed').innerText = formatBytes(tx) + '/s';
+        
+        // 动态更新图表数据
+        const labels = chart.data.labels;
+        const dataRx = chart.data.datasets[0].data;
+        const dataTx = chart.data.datasets[1].data;
+        
+        // 移除最左边，加入最新
+        labels.shift(); labels.push('');
+        dataRx.shift(); dataRx.push(rx);
+        dataTx.shift(); dataTx.push(tx);
+        
+        chart.update('none'); // 'none' 模式避免重绘动画，流畅滚动
+    }
+
+    function renderUsers() {
+        const key = document.getElementById('search-input').value.toLowerCase();
+        const list = allUsers.filter(u => u.username.toLowerCase().includes(key) || (u.note && u.note.includes(key)));
+        const box = document.getElementById('user-list-box');
+        
+        if (list.length === 0) {
+            box.innerHTML = `<div class="text-center py-5 text-muted bg-white rounded shadow-sm">未找到匹配用户</div>`;
+            return;
+        }
+
+        box.innerHTML = list.map(u => `
+            <div class="user-row-card">
+                <div class="avatar-circle ${u.is_online?'active':''}">${u.username.substring(0,1).toUpperCase()}</div>
+                <div class="flex-grow-1">
+                    <div class="d-flex align-items-center mb-1">
+                        <span class="fw-bold me-2 text-dark">${u.username}</span>
+                        ${u.is_online ? '<span class="status-dot online" title="在线"></span>' : '<span class="status-dot offline" title="离线"></span>'}
+                    </div>
+                    <div class="small text-muted text-truncate" style="max-width: 200px;">${u.note || '暂无备注'}</div>
+                </div>
+                
+                <div class="d-none d-md-block me-4 text-end" style="min-width: 120px;">
+                    ${u.is_online ? `
+                        <div class="traffic-badge mb-1 text-primary"><i class="fas fa-arrow-up"></i> ${formatBytes(u.current_up)}</div>
+                        <div class="traffic-badge text-success"><i class="fas fa-arrow-down"></i> ${formatBytes(u.current_down)}</div>
+                    ` : '<span class="badge bg-light text-secondary">离线</span>'}
+                </div>
+
+                <div class="d-flex gap-2">
+                    <button class="btn btn-light btn-sm text-primary border" onclick="showShare('${u.username}')" title="分享配置"><i class="fas fa-share-alt"></i></button>
+                    <button class="btn btn-light btn-sm text-danger border" onclick="delUser('${u.username}')" title="删除用户"><i class="fas fa-trash-alt"></i></button>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    // === 辅助功能 ===
+    function formatBytes(bytes) {
+        if (bytes === 0) return '0 B';
+        const k = 1024, sizes = ['B', 'KB', 'MB', 'GB'];
+        const i = Math.floor(Math.log(bytes) / Math.log(k));
+        return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+    }
+
+    function initChart() {
+        const ctx = document.getElementById('trafficChart').getContext('2d');
+        // 创建渐变色
+        const gradientRx = ctx.createLinearGradient(0, 0, 0, 100);
+        gradientRx.addColorStop(0, 'rgba(25, 135, 84, 0.2)');
+        gradientRx.addColorStop(1, 'rgba(25, 135, 84, 0.0)');
+        
+        const gradientTx = ctx.createLinearGradient(0, 0, 0, 100);
+        gradientTx.addColorStop(0, 'rgba(13, 110, 253, 0.2)');
+        gradientTx.addColorStop(1, 'rgba(13, 110, 253, 0.0)');
+
+        chart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: Array(30).fill(''),
+                datasets: [
+                    { label: '下行', data: Array(30).fill(0), borderColor: '#198754', borderWidth: 2, tension: 0.4, fill: true, backgroundColor: gradientRx, pointRadius: 0 },
+                    { label: '上行', data: Array(30).fill(0), borderColor: '#0d6efd', borderWidth: 2, tension: 0.4, fill: true, backgroundColor: gradientTx, pointRadius: 0 }
+                ]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                plugins: { legend: { display: false }, tooltip: { enabled: false } },
+                scales: { x: { display: false }, y: { display: false, min: 0 } },
+                animation: false
+            }
+        });
+    }
+
+    // === 交互逻辑 ===
+    function openCreateModal() { new bootstrap.Modal(document.getElementById('createModal')).show(); }
+    async function doCreate() {
+        const u = document.getElementById('new-user').value;
+        const n = document.getElementById('new-note').value;
+        if(!u) return alert("请输入用户名");
+        try {
+            await axios.post(`${API}/users`, {username: u, note: n});
+            bootstrap.Modal.getInstance(document.getElementById('createModal')).hide();
+            refresh();
+        } catch(e) { alert("创建失败: " + e.response.data.error); }
+    }
+
+    async function delUser(u) {
+        if(!confirm(`确认删除用户 ${u} 吗？`)) return;
+        await axios.delete(`${API}/users/${u}`);
+        refresh();
+    }
+
+    function showShare(u) {
+        currentShare = u;
+        document.getElementById('share-name').innerText = u;
+        document.getElementById('share-avatar').innerText = u[0].toUpperCase();
+        document.getElementById('share-result').value = "";
+        new bootstrap.Modal(document.getElementById('shareModal')).show();
+    }
+
+    async function genLink(type) {
+        const btn = event.target; 
+        const oldTxt = btn.innerHTML; btn.innerText = "生成中..."; btn.disabled=true;
+        try {
+            const res = await axios.post(`${API}/users/${currentShare}/share`, {username:currentShare, type:type});
+            const link = `${window.location.origin}/portal?token=${res.data.token}`;
+            document.getElementById('share-result').value = link;
+        } catch(e) { alert("生成失败"); }
+        btn.innerHTML = oldTxt; btn.disabled=false;
+    }
+    
+    function copyLink() {
+        const el = document.getElementById('share-result');
+        el.select(); document.execCommand('copy'); alert("已复制链接");
+    }
+
+    async function openSettings() {
+        const c = (await axios.get(`${API}/system/config`)).data;
+        document.getElementById('set-ip').value = c.public_ip;
+        document.getElementById('set-dns').value = c.dns_servers;
+        new bootstrap.Modal(document.getElementById('confModal')).show();
+    }
+    async function saveConf() {
+        await axios.post(`${API}/system/config`, {
+            public_ip: document.getElementById('set-ip').value,
+            dns_servers: document.getElementById('set-dns').value
+        });
+        alert("设置已保存");
+        bootstrap.Modal.getInstance(document.getElementById('confModal')).hide();
+    }
+
+    async function openLogs() {
+        const l = (await axios.get(`${API}/logs/openvpn?lines=200`)).data.logs;
+        document.getElementById('log-pre').innerText = l;
+        new bootstrap.Modal(document.getElementById('logModal')).show();
+    }
+
+    function logout() { localStorage.removeItem(TOKEN_KEY); location.href = '/login'; }
+
+    // Start
+    window.onload = function() {
+        if(!localStorage.getItem(TOKEN_KEY)) location.href = '/login';
+        initChart();
+        refresh();
+        setInterval(refresh, 2000); // 2秒刷新一次
+    };
+</script>
+</body>
+</html>

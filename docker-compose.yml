@@ -1,0 +1,31 @@
+version: '3.8'
+
+services:
+  openvpn:
+    build: .
+    image: openvpn-admin:v1.0
+    container_name: openvpn-server
+    restart: unless-stopped
+    
+    # [关键配置] 允许容器管理网络接口 (创建 tun 设备和修改 iptables)
+    cap_add:
+      - NET_ADMIN
+    
+    # 端口映射
+    ports:
+      - "8080:8080"       # Web 管理面板
+      - "1194:1194/udp"   # VPN 隧道端口
+    
+    # 数据持久化映射
+    volumes:
+      # 1. 证书和配置 (映射到宿主机 ./data 目录)
+      - ./data:/etc/openvpn
+      # 2. 用户数据库 (映射到宿主机根目录的 data.db)
+      # 注意：如果宿主机没有 data.db，Docker 可能会把它当成目录创建。
+      # 建议首次启动前先 touch data.db 或让容器生成后再映射。
+      - ./data.db:/app/data.db
+    
+    # 环境变量配置
+    environment:
+      - OPENVPN_DIR=/etc/openvpn
+      - DB_PATH=/app/data.db

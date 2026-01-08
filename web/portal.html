@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-bs-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OpenVPN 用户门户</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        :root { --card-radius: 12px; }
+        
+        body {
+            background-color: var(--bs-tertiary-bg);
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* 顶部栏 (与 Admin 一致) */
+        .topbar {
+            height: 60px;
+            background: rgba(var(--bs-body-bg-rgb), 0.8);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid var(--bs-border-color);
+            display: flex;
+            align-items: center;
+            padding: 0 30px;
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+        }
+
+        .brand { font-weight: 800; font-size: 1.35rem; color: var(--bs-primary); letter-spacing: -0.5px; }
+
+        /* 主容器 */
+        .container { max-width: 1000px; padding-top: 40px; padding-bottom: 40px; flex-grow: 1; }
+
+        /* 卡片风格 (复用 Admin 的 stat-card) */
+        .portal-card {
+            background: var(--bs-body-bg);
+            border: 1px solid var(--bs-border-color);
+            border-radius: var(--card-radius);
+            position: relative;
+            overflow: hidden;
+            transition: transform 0.3s, box-shadow 0.3s;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.05);
+            height: 100%;
+            padding: 30px;
+            text-align: center;
+        }
+        .portal-card:hover { transform: translateY(-5px); box-shadow: 0 10px 25px rgba(0,0,0,0.1); }
+
+        /* 装饰大图标 */
+        .card-icon-bg {
+            position: absolute;
+            right: -15px;
+            bottom: -15px;
+            font-size: 6rem;
+            opacity: 0.08;
+            transform: rotate(-15deg);
+            z-index: 0;
+            pointer-events: none;
+        }
+        
+        .card-content { position: relative; z-index: 1; }
+
+        /* 输入框美化 */
+        .config-input {
+            border: 2px solid var(--bs-border-color);
+            border-radius: 50px;
+            padding: 12px 25px;
+            font-size: 1.1rem;
+            transition: all 0.3s;
+        }
+        .config-input:focus {
+            border-color: var(--bs-primary);
+            box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.15);
+        }
+        .btn-round { border-radius: 50px; padding: 12px 30px; font-weight: 600; }
+    </style>
+</head>
+<body>
+
+<div class="topbar justify-content-between">
+    <div class="brand"><i class="fas fa-shield-alt me-2"></i> VPN Portal</div>
+    <button class="btn btn-link text-body p-0 border-0" onclick="toggleTheme()">
+        <i class="fas fa-adjust fa-lg"></i>
+    </button>
+</div>
+
+<div class="container">
+    
+    <div class="text-center mb-5">
+        <h2 class="fw-bold mb-3">安全接入配置</h2>
+        <p class="text-muted">请输入管理员分配给您的用户名，获取专属配置文件 (.ovpn)</p>
+        
+        <div class="row justify-content-center mt-4">
+            <div class="col-md-8 col-lg-6">
+                <div class="card border-0 shadow-sm p-4" style="border-radius: 16px;">
+                    <div class="input-group">
+                        <input type="text" class="form-control config-input bg-light" id="username-input" placeholder="输入用户名 (例如: zhangsan)">
+                        <button class="btn btn-primary btn-round ms-2" onclick="downloadConfig()">
+                            <i class="fas fa-download me-2"></i> 下载配置
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <h5 class="fw-bold mb-4 border-start border-4 border-primary ps-3">下载客户端</h5>
+    <div class="row g-4">
+        
+        <div class="col-md-4">
+            <div class="portal-card">
+                <div class="card-content">
+                    <div class="mb-4 text-primary"><i class="fab fa-windows fa-4x"></i></div>
+                    <h4 class="fw-bold">Windows</h4>
+                    <p class="text-muted small mb-4">适用于 Windows 10 / 11</p>
+                    <a href="/downloads/client-windows.exe" class="btn btn-outline-primary w-100 rounded-pill fw-bold">
+                        下载安装包
+                    </a>
+                </div>
+                <i class="fab fa-windows card-icon-bg"></i>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="portal-card">
+                <div class="card-content">
+                    <div class="mb-4 text-dark"><i class="fab fa-apple fa-4x"></i></div>
+                    <h4 class="fw-bold">macOS</h4>
+                    <p class="text-muted small mb-4">适用于 Intel & Apple Silicon</p>
+                    <a href="/downloads/client-mac.dmg" class="btn btn-outline-dark w-100 rounded-pill fw-bold">
+                        下载 Disk Image
+                    </a>
+                </div>
+                <i class="fab fa-apple card-icon-bg"></i>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="portal-card">
+                <div class="card-content">
+                    <div class="mb-4 text-success"><i class="fab fa-android fa-4x"></i></div>
+                    <h4 class="fw-bold">Android</h4>
+                    <p class="text-muted small mb-4">通用 APK 安装包</p>
+                    <a href="/downloads/client-android.apk" class="btn btn-outline-success w-100 rounded-pill fw-bold">
+                        下载 APK
+                    </a>
+                </div>
+                <i class="fab fa-android card-icon-bg"></i>
+            </div>
+        </div>
+
+    </div>
+
+    <div class="text-center mt-5 pt-4 text-muted small">
+        &copy; 2026 OpenVPN Admin System. All rights reserved.
+    </div>
+</div>
+
+<script>
+    // 自动适配主题
+    const savedTheme = localStorage.getItem('theme') || 'light';
+    document.documentElement.setAttribute('data-bs-theme', savedTheme);
+
+    function toggleTheme() {
+        const current = document.documentElement.getAttribute('data-bs-theme');
+        const next = current === 'dark' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-bs-theme', next);
+        localStorage.setItem('theme', next);
+    }
+
+    function downloadConfig() {
+        const username = document.getElementById('username-input').value.trim();
+        if (!username) {
+            // 使用 Bootstrap 的 shake 效果或者简单的 alert
+            const input = document.getElementById('username-input');
+            input.style.borderColor = 'red';
+            setTimeout(() => input.style.borderColor = '', 2000);
+            return;
+        }
+        
+        // 构造下载链接
+        const link = document.createElement('a');
+        link.href = `/api/users/${username}/download`;
+        link.click();
+    }
+    
+    // 简单的回车键监听
+    document.getElementById('username-input').addEventListener('keypress', function (e) {
+        if (e.key === 'Enter') downloadConfig();
+    });
+</script>
+</body>
+</html>

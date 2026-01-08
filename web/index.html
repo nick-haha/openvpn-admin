@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OpenVPN 登录</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    
+    <style>
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Segoe UI', sans-serif;
+        }
+        .login-card {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 40px;
+            border-radius: 15px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.2);
+            width: 100%;
+            max-width: 400px;
+        }
+        .brand-icon { font-size: 3rem; color: #764ba2; margin-bottom: 20px; }
+        .login-footer { margin-top: 20px; font-size: 0.9rem; text-align: center; color: #666; }
+        .btn-primary-custom {
+            background: linear-gradient(to right, #667eea, #764ba2);
+            border: none;
+            padding: 12px;
+            width: 100%;
+            font-weight: bold;
+            border-radius: 8px;
+            transition: transform 0.2s;
+        }
+        .btn-primary-custom:hover { transform: scale(1.02); background: linear-gradient(to right, #764ba2, #667eea); }
+    </style>
+</head>
+<body>
+
+    <div class="login-card text-center animate__animated animate__fadeInUp">
+        <div class="brand-icon"><i class="fas fa-shield-alt"></i></div>
+        <h3 class="mb-4 fw-bold">OpenVPN 管理系统</h3>
+        
+        <form id="loginForm" onsubmit="handleLogin(event)">
+            <div class="form-floating mb-3">
+                <input type="text" class="form-control" id="username" placeholder="name@example.com" required>
+                <label for="username">管理员账号</label>
+            </div>
+            
+            <div class="input-group mb-4">
+                <div class="form-floating" style="flex-grow:1;">
+                    <input type="password" class="form-control" id="password" placeholder="Password" required>
+                    <label for="password">密码</label>
+                </div>
+                <button class="btn btn-outline-secondary" type="button" onclick="togglePassword()">
+                    <i class="fas fa-eye" id="toggleIcon"></i>
+                </button>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-primary-custom text-white">
+                立即登录
+            </button>
+        </form>
+
+        <div class="login-footer">
+            <a href="/portal" class="text-decoration-none">我是普通用户，去下载客户端 &rarr;</a>
+        </div>
+    </div>
+
+<script>
+    // 页面加载时，如果已经有 Token，直接跳转后台
+    window.onload = function() {
+        if(localStorage.getItem('vpn_token')) {
+            window.location.href = '/admin';
+        }
+    };
+
+    function togglePassword() {
+        const input = document.getElementById('password');
+        const icon = document.getElementById('toggleIcon');
+        if (input.type === 'password') {
+            input.type = 'text';
+            icon.classList.replace('fa-eye', 'fa-eye-slash');
+        } else {
+            input.type = 'password';
+            icon.classList.replace('fa-eye-slash', 'fa-eye');
+        }
+    }
+
+    async function handleLogin(e) {
+        e.preventDefault();
+        const username = document.getElementById('username').value;
+        const password = document.getElementById('password').value;
+        const btn = document.querySelector('button[type="submit"]');
+
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 验证中...';
+        btn.disabled = true;
+
+        try {
+            const res = await axios.post('/api/login', { username, password });
+            
+            // 1. 保存 Token
+            localStorage.setItem('vpn_token', res.data.token);
+            localStorage.setItem('vpn_username', username);
+
+            // 2. [关键] 跳转到新的 Admin 页面
+            window.location.href = '/admin';
+            
+        } catch (err) {
+            alert("登录失败: " + (err.response?.data?.error || "连接错误"));
+            btn.innerHTML = '立即登录';
+            btn.disabled = false;
+        }
+    }
+</script>
+</body>
+</html>
